@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Support Admin Dashboard</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: Arial, sans-serif; }
+    body { background: #f0f2f5; min-height: 100vh; }
+
+    header {
+      background: #1e1b4b; color: white;
+      padding: 16px 32px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    header h1 { font-size: 20px; }
+    header span { font-size: 13px; opacity: 0.7; }
+
+    .stats { display: flex; gap: 16px; padding: 24px 32px 0; }
+    .stat-card {
+      background: white; border-radius: 12px; padding: 16px 24px;
+      flex: 1; box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    }
+    .stat-card .label { font-size: 13px; color: #6b7280; margin-bottom: 6px; }
+    .stat-card .value { font-size: 28px; font-weight: bold; color: #1e1b4b; }
+
+    .section {
+      margin: 24px 32px; background: white;
+      border-radius: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); overflow: hidden;
+    }
+    .section-header {
+      padding: 16px 20px; border-bottom: 1px solid #e5e7eb;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .section-header h2 { font-size: 16px; color: #111827; }
+
+    table { width: 100%; border-collapse: collapse; }
+    th {
+      background: #f9fafb; padding: 10px 16px; text-align: left;
+      font-size: 12px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.05em;
+    }
+    td { padding: 12px 16px; border-top: 1px solid #f3f4f6; font-size: 14px; color: #374151; }
+    tr:hover td { background: #f9fafb; }
+
+    .badge {
+      display: inline-block; padding: 3px 10px;
+      border-radius: 20px; font-size: 12px; font-weight: 600;
+    }
+    .badge.open { background: #dbeafe; color: #1d4ed8; }
+    .badge.resolved { background: #dcfce7; color: #15803d; }
+    .badge.pending { background: #fef9c3; color: #a16207; }
+    .badge.done { background: #dcfce7; color: #15803d; }
+    .badge.billing { background: #ede9fe; color: #6d28d9; }
+    .badge.technical { background: #fee2e2; color: #b91c1c; }
+    .badge.returns { background: #ffedd5; color: #c2410c; }
+    .badge.general { background: #f3f4f6; color: #374151; }
+
+    .btn { padding: 6px 12px; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; margin-right: 6px; }
+    .btn-view { background: #ede9fe; color: #6d28d9; }
+    .btn-view:hover { background: #ddd6fe; }
+    .btn-resolve { background: #dcfce7; color: #15803d; }
+    .btn-resolve:hover { background: #bbf7d0; }
+    .btn-done { background: #dbeafe; color: #1d4ed8; }
+    .btn-done:hover { background: #bfdbfe; }
+    .btn-refresh { background: #4f46e5; color: white; padding: 7px 16px; border-radius: 8px; border: none; cursor: pointer; font-size: 13px; }
+
+    .overlay {
+      display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.4); z-index: 100; justify-content: center; align-items: center;
+    }
+    .overlay.active { display: flex; }
+    .panel {
+      background: white; border-radius: 16px; width: 480px;
+      max-height: 80vh; display: flex; flex-direction: column; overflow: hidden;
+    }
+    .panel-header {
+      padding: 16px 20px; border-bottom: 1px solid #e5e7eb;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .panel-header h3 { font-size: 16px; }
+    .panel-close { cursor: pointer; font-size: 20px; color: #6b7280; background: none; border: none; }
+    .panel-body { padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+
+    .event { padding: 10px 14px; border-radius: 10px; font-size: 13px; max-width: 85%; }
+    .event.customer { background: #4f46e5; color: white; align-self: flex-end; }
+    .event.bot { background: #f1f0ff; color: #1e1b4b; align-self: flex-start; }
+    .event .meta { font-size: 11px; opacity: 0.7; margin-top: 4px; }
+
+    .empty { padding: 24px; text-align: center; color: #9ca3af; font-size: 14px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🛠️ Support Admin Dashboard</h1>
+  <span id="last-updated">Loading...</span>
+</header>
+
+<div class="stats">
+  <div class="stat-card"><div class="label">Total Cases</div><div class="value" id="stat-total">—</div></div>
+  <div class="stat-card"><div class="label">Open Cases</div><div class="value" id="stat-open">—</div></div>
+  <div class="stat-card"><div class="label">Resolved</div><div class="value" id="stat-resolved">—</div></div>
+  <div class="stat-card"><div class="label">Pending Callbacks</div><div class="value" id="stat-callbacks">—</div></div>
+</div>
+
+<div class="section">
+  <div class="section-header">
+    <h2>📋 All Cases</h2>
+    <button class="btn-refresh" onclick="loadAll()">↻ Refresh</button>
+  </div>
+  <table>
+    <thead><tr><th>ID</th><th>Topic</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
+    <tbody id="cases-body"><tr><td colspan="5" class="empty">Loading...</td></tr></tbody>
+  </table>
+</div>
+
+<div class="section">
+  <div class="section-header"><h2>📞 Pending Callbacks</h2></div>
+  <table>
+    <thead><tr><th>ID</th><th>Case ID</th><th>Due At</th><th>Notes</th><th>Actions</th></tr></thead>
+    <tbody id="callbacks-body"><tr><td colspan="5" class="empty">Loading...</td></tr></tbody>
+  </table>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="panel">
+    <div class="panel-header">
+      <h3 id="panel-title">Conversation</h3>
+      <button class="panel-close" onclick="closePanel()">✕</button>
+    </div>
+    <div class="panel-body" id="panel-body"></div>
+  </div>
+</div>
+
+<script>
+  async function loadAll() {
+    await Promise.all([loadCases(), loadCallbacks()]);
+    document.getElementById('last-updated').textContent =
+      'Last updated: ' + new Date().toLocaleTimeString();
+  }
+
+  async function loadCases() {
+    const res = await fetch('/cases');
+    const cases = await res.json();
+    document.getElementById('stat-total').textContent = cases.length;
+    document.getElementById('stat-open').textContent = cases.filter(c => c.status === 'open').length;
+    document.getElementById('stat-resolved').textContent = cases.filter(c => c.status === 'resolved').length;
+
+    const tbody = document.getElementById('cases-body');
+    if (!cases.length) { tbody.innerHTML = '<tr><td colspan="5" class="empty">No cases yet</td></tr>'; return; }
+
+    tbody.innerHTML = cases.map(c => `
+      <tr>
+        <td>#${c.id}</td>
+        <td><span class="badge ${c.topic}">${c.topic}</span></td>
+        <td><span class="badge ${c.status}">${c.status}</span></td>
+        <td>${new Date(c.created_at).toLocaleString()}</td>
+        <td>
+          <button class="btn btn-view" onclick="viewCase(${c.id}, '${c.topic}')">View</button>
+          ${c.status === 'open'
+            ? `<button class="btn btn-resolve" onclick="resolveCase(${c.id})">Resolve</button>`
+            : ''}
+        </td>
+      </tr>`).join('');
+  }
+
+  async function loadCallbacks() {
+    const res = await fetch('/callbacks');
+    const callbacks = await res.json();
+    document.getElementById('stat-callbacks').textContent = callbacks.length;
+
+    const tbody = document.getElementById('callbacks-body');
+    if (!callbacks.length) { tbody.innerHTML = '<tr><td colspan="5" class="empty">No pending callbacks</td></tr>'; return; }
+
+    tbody.innerHTML = callbacks.map(cb => `
+      <tr>
+        <td>#${cb.id}</td>
+        <td>#${cb.case_id}</td>
+        <td>${cb.due_at ? new Date(cb.due_at).toLocaleString() : '—'}</td>
+        <td>${cb.notes || '—'}</td>
+        <td><button class="btn btn-done" onclick="doneCallback(${cb.id})">Mark Done</button></td>
+      </tr>`).join('');
+  }
+
+  async function viewCase(id, topic) {
+    document.getElementById('panel-title').textContent = `Case #${id} — ${topic}`;
+    document.getElementById('panel-body').innerHTML = 'Loading...';
+    document.getElementById('overlay').classList.add('active');
+
+    const res = await fetch(`/cases/${id}/events`);
+    const events = await res.json();
+    const body = document.getElementById('panel-body');
+
+    if (!events.length) { body.innerHTML = '<div class="empty">No conversation events yet</div>'; return; }
+
+    body.innerHTML = events.map((e, i) => `
+      <div class="event ${i % 2 === 0 ? 'customer' : 'bot'}">
+        <div>${e.answer}</div>
+        <div class="meta">${new Date(e.timestamp).toLocaleTimeString()}</div>
+      </div>`).join('');
+  }
+
+  async function resolveCase(id) {
+    await fetch(`/cases/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'resolved' })
+    });
+    loadCases();
+  }
+
+  async function doneCallback(id) {
+    await fetch(`/callbacks/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'done' })
+    });
+    loadCallbacks();
+  }
+
+  function closePanel() { document.getElementById('overlay').classList.remove('active'); }
+
+  loadAll();
+  setInterval(loadAll, 30000);
+</script>
+</body>
+</html>
